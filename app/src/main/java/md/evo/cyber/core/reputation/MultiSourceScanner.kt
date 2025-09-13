@@ -104,10 +104,13 @@ object MultiSourceScanner {
 
     private val URL_WITH_SCHEME = Regex("^(https?://).+", RegexOption.IGNORE_CASE)
     private fun normalizeUrl(raw: String): String {
-        val t = raw.trim()
-        if (t.isBlank()) return t
-        return if (URL_WITH_SCHEME.matches(t)) t else "http://$t"
+        var s = raw.trim()
+        if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) {
+            s = "http://$s"
+        }
+        return s
     }
+
 
     fun sha256Of(input: InputStream): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -166,17 +169,18 @@ object MultiSourceScanner {
         val results = mutableListOf<SourceResult>()
 
         results += try { gsbUrl(u) }
-        catch (e: Exception) { SourceResult(SourceKind.GoogleSafeBrowsing, Verdict.UNKNOWN, error = e.message) }
+        catch (e: Exception) { SourceResult(SourceKind.GoogleSafeBrowsing, Verdict.UNKNOWN, summary = "GSB a eșuat.", error = e.message ?: "Eroare") }
 
         results += try { urlscan(u, wantDetails) }
-        catch (e: Exception) { SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN, error = e.message) }
+        catch (e: Exception) { SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN, summary = "urlscan.io a eșuat.", error = e.message ?: "Eroare") }
 
         results += try { vtUrl(u, wantDetails) }
-        catch (e: Exception) { SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN, error = e.message) }
+        catch (e: Exception) { SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN, summary = "VirusTotal a eșuat.", error = e.message ?: "Eroare") }
 
         results += anyrunStub(u)
         return ScanBundle(inputLabel = u, results = results)
     }
+
 
     // ---------- VirusTotal ----------
 
@@ -246,22 +250,22 @@ object MultiSourceScanner {
 
     private fun vtUrl(urlToCheck: String, wantDetails: Boolean): SourceResult {
         val key = BuildConfig.VT_API_KEY.orEmpty()
-        if (key.isBlank()) return SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN, summary = "Cheie API VirusTotal lipsește.")
+        if (key.isBlank()) return SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN,
+            summary = "Cheie API VirusTotal lipsește.")
 
+        val normalized = normalizeUrl(urlToCheck)
         val id = android.util.Base64.encodeToString(
-            urlToCheck.toByteArray(Charsets.UTF_8),
+            normalized.toByteArray(Charsets.UTF_8),
             android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
         )
-
         var (code, body) = getWithCode("https://www.virustotal.com/api/v3/urls/$id", mapOf("x-apikey" to key))
         if (code == 404) {
             val (postCode, postBody) = postFormWithCode(
                 "https://www.virustotal.com/api/v3/urls",
-                mapOf("url" to urlToCheck),
+                mapOf("url" to normalized),
                 headers = mapOf("x-apikey" to key)
             )
-            if (postCode !in 200..299) throw RuntimeException("VT submit failed $postCode: $postBody")
-
+            if (postCode !in 200..299) throw RuntimeException("VT submit $postCode: $postBody")
             val analysisId = JSONObject(postBody).optJSONObject("data")?.optString("id").orEmpty()
             val deadline = System.currentTimeMillis() + 60_000
             while (System.currentTimeMillis() < deadline) {
@@ -275,7 +279,6 @@ object MultiSourceScanner {
             val res = getWithCode("https://www.virustotal.com/api/v3/urls/$id", mapOf("x-apikey" to key))
             code = res.first; body = res.second
         }
-
         if (code !in 200..299) throw RuntimeException("HTTP $code: $body")
 
         val json = JSONObject(body)
@@ -291,7 +294,7 @@ object MultiSourceScanner {
             harmless > 0 -> Verdict.SAFE
             else -> Verdict.UNKNOWN
         }
-        val score = max(malicious * 20, suspicious * 10).coerceAtMost(100)
+        val score = kotlin.math.max(malicious * 20, suspicious * 10).coerceAtMost(100)
         val summary = when (verdict) {
             Verdict.MALICIOUS -> "URL marcat ca MALICIOUS de mai multe motoare."
             Verdict.SUSPICIOUS -> "Unele motoare marchează URL-ul ca SUSPICIOUS."
@@ -301,6 +304,7 @@ object MultiSourceScanner {
         val detailsUrl = attrs?.optString("permalink") ?: "https://www.virustotal.com/gui/url/$id"
         return SourceResult(SourceKind.VirusTotal, verdict, score, summary, if (wantDetails) detailsUrl else null)
     }
+
 
     // ---------- Google Safe Browsing ----------
 
@@ -332,40 +336,74 @@ object MultiSourceScanner {
 
     // ---------- urlscan.io with “Scan prevented” handling + search fallback ----------
 
-    private fun urlscan(urlRaw: String, wantDetails: Boolean): SourceResult {
+    private fun urlscan(urlToCheck: String, wantDetails: Boolean): SourceResult {
         val key = BuildConfig.URLSCAN_API_KEY.orEmpty()
-        if (key.isBlank()) return SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN, summary = "Cheie API urlscan.io lipsește.")
+        if (key.isBlank()) return SourceResult(
+            SourceKind.UrlScan, Verdict.UNKNOWN,
+            summary = "Cheie API urlscan.io lipsește."
+        )
 
-        val urlToCheck = normalizeUrl(urlRaw)
+        val target = normalizeUrl(urlToCheck)
+
+        // 1) Submit (defaults to "public" – safer for most keys)
         val (submitCode, submitBody) = postJsonWithCode(
             "https://urlscan.io/api/v1/scan/",
-            JSONObject(mapOf("url" to urlToCheck, "visibility" to "unlisted")),
+            JSONObject(mapOf("url" to target, "visibility" to "public")),
             headers = mapOf("API-Key" to key, "Content-Type" to "application/json")
         )
 
-        if (submitCode == 400 && submitBody.contains("Scan prevented", true)) {
-            // fall back to the Search API
-            return urlscanSearchFallback(urlToCheck, wantDetails, "urlscan.io a blocat scanarea live. ")
+        if (submitCode !in 200..299) {
+            val bodyJson = runCatching { JSONObject(submitBody) }.getOrNull()
+            val desc = listOf(
+                bodyJson?.optString("description"),
+                bodyJson?.optString("message"),
+                submitBody
+            ).firstOrNull { !it.isNullOrBlank() } ?: "Motiv nespecificat."
+            val short = when {
+                submitBody.contains("Scan prevented", true) ->
+                    "urlscan.io a blocat scanarea acestui URL (politici/legale)."
+                submitBody.contains("Invalid URL", true) ->
+                    "URL invalid pentru urlscan.io. Încearcă cu schemă completă (http/https)."
+                submitBody.contains("visibility", true) && submitBody.contains("public", true) ->
+                    "Cheia permite doar vizibilitate PUBLIC."
+                submitCode == 401 || submitCode == 403 ->
+                    "Cheie API urlscan.io invalidă sau lipsă."
+                submitCode == 429 ->
+                    "Limită de rată urlscan.io atinsă. Reîncearcă mai târziu."
+                else -> "urlscan.io a refuzat cererea ($submitCode)."
+            }
+            return SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN, summary = short, error = desc)
         }
-        if (submitCode !in 200..299) throw RuntimeException("HTTP $submitCode: $submitBody")
 
-        val uuid = JSONObject(submitBody).optString("uuid")
-        if (uuid.isBlank()) return urlscanSearchFallback(urlToCheck, wantDetails, "Nu am primit ID de analiză. ")
+        val uuid = runCatching { JSONObject(submitBody).optString("uuid") }.getOrNull().orEmpty()
+        if (uuid.isBlank()) {
+            return SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN,
+                summary = "Trimiterea la urlscan.io a reușit, dar nu am primit UUID.",
+                error = submitBody.take(400))
+        }
 
+        // 2) Poll
         val resultUrl = "https://urlscan.io/api/v1/result/$uuid/"
         val deadline = System.currentTimeMillis() + 60_000
         var result: JSONObject? = null
         while (System.currentTimeMillis() < deadline) {
             val (rc, rb) = getWithCode(resultUrl)
             if (rc == 200) {
-                val r = JSONObject(rb)
-                if (r.has("verdicts")) { result = r; break }
+                val r = runCatching { JSONObject(rb) }.getOrNull()
+                if (r != null && r.has("verdicts")) { result = r; break }
             }
             Thread.sleep(1500)
         }
-        if (result == null) return urlscanSearchFallback(urlToCheck, wantDetails, "Analiza live întârzie. ")
 
-        val overall = result!!.optJSONObject("verdicts")?.optJSONObject("overall")
+        if (result == null) {
+            return SourceResult(
+                SourceKind.UrlScan, Verdict.UNKNOWN,
+                summary = "Analiza urlscan.io durează prea mult (timeout).",
+                detailsUrl = "https://urlscan.io/result/$uuid"
+            )
+        }
+
+        val overall = result.optJSONObject("verdicts")?.optJSONObject("overall")
         val malicious = overall?.optBoolean("malicious") ?: false
         val score = (overall?.optInt("score") ?: 0).coerceIn(0, 100)
         val verdict = when {
@@ -379,9 +417,10 @@ object MultiSourceScanner {
             Verdict.SAFE -> "urlscan.io nu a găsit probleme evidente."
             Verdict.UNKNOWN -> "Raport insuficient."
         }
-        val details = result!!.optString("result", "https://urlscan.io/result/$uuid")
+        val details = result.optString("result", "https://urlscan.io/result/$uuid")
         return SourceResult(SourceKind.UrlScan, verdict, score, sum, if (wantDetails) details else null)
     }
+
 
     private fun urlscanSearchFallback(
         url: String,
