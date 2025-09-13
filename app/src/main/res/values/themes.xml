@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose host theme; parent provided by MDC -->
+    <style name="Theme.EvoCyberApp" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Keep system bars transparent; Compose will handle colors -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
