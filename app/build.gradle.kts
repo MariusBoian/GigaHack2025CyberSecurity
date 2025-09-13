@@ -98,6 +98,7 @@ dependencies {
 
     // AndroidX core
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core:1.13.1")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.activity:activity-ktx:1.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
@@ -114,6 +115,8 @@ dependencies {
 
     // HTML utils
     implementation("org.jsoup:jsoup:1.17.2")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 
     // CameraX + ML Kit for QR
     val cameraX = "1.3.4"
@@ -154,4 +157,5 @@ dependencies {
 
     // --- Images for previewing the picked screenshot ---
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.mlkit:text-recognition:16.0.0")
 }

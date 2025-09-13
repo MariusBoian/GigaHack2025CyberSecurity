@@ -9,7 +9,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,17 +23,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import md.evo.cyber.ui.theme.*
+import md.evo.cyber.ui.theme.Gray200
+import md.evo.cyber.ui.theme.Gray800
+import md.evo.cyber.ui.theme.StrongGreen
+import md.evo.cyber.ui.theme.StrongRed
+
+/* ---------- model ---------- */
 
 data class Tile(
     val title: String,
@@ -36,59 +48,72 @@ data class Tile(
     val onClick: () -> Unit
 )
 
+/* ---------- screen ---------- */
+
 @Composable
 fun HomeScreen(
     onOpenUrlVerify: () -> Unit,
     onOpenFileVerify: () -> Unit,
+    onOpenScreenshotVerify: () -> Unit,   // AI screenshot
     onOpenAlerts: () -> Unit,
     onOpenReport: () -> Unit,
     onOpenQr: () -> Unit,
     onOpenLearn: () -> Unit,
 ) {
+    // set -1 to disable spotlight by default
     var tutorialStep by rememberSaveable { mutableStateOf(0) }
 
-    val tiles = listOf(
-        Tile(
-            "Verificare URL",
-            "Introduceți o adresă web suspectă pentru analiză. Link-ul va fi verificat printr-un serviciu public (ex. VirusTotal, Google Safe Browsing) și veți primi un verdict clar: Sigur, Suspicios sau Periculos.",
-            Icons.Default.FactCheck,
-            onOpenUrlVerify
-        ),
-        Tile(
-            "Verificare Fișier",
-            "Încărcați un fișier suspect (ex. document, imagine). Acesta va fi analizat automat printr-un serviciu de securitate, iar rezultatul va indica dacă este curat sau conține amenințări.",
-            Icons.Default.InsertDriveFile,
-            onOpenFileVerify
-        ),
-        Tile(
-            "Alerte Cyber",
-            "Consultați ultimele alerte și știri oficiale despre amenințări cibernetice, vulnerabilități și riscuri. Informațiile sunt preluate din surse guvernamentale (cyberevent.gov.md, stisc.gov.md).",
-            Icons.Default.RssFeed,
-            onOpenAlerts
-        ),
-        Tile(
-            "Raportare incident",
-            "Trimiteți rapid un raport privind un incident de securitate. Completați un formular simplu cu datele de contact, descrierea și atașați fișiere relevante (imagini, capturi de ecran).",
-            Icons.Default.Report,
-            onOpenReport
-        ),
-        Tile(
-            "QR Scan",
-            "Scanați coduri QR în siguranță. Link-ul extras este verificat automat pentru a detecta potențiale site-uri periculoase înainte de a fi accesat.",
-            Icons.Default.QrCodeScanner,
-            onOpenQr
-        ),
-        Tile(
-            "Învățare",
-            "Participați la module interactive de micro-învățare pe teme de securitate cibernetică. Testele oferă punctaj și feedback pentru a vă ajuta să navigați mai sigur online.",
-            Icons.Default.School,
-            onOpenLearn
+    val tiles = remember {
+        listOf(
+            Tile(
+                "Verificare URL",
+                "Analizează linkuri cu servicii ca VirusTotal & Google Safe Browsing.",
+                Icons.Filled.FactCheck,
+                onOpenUrlVerify
+            ),
+            Tile(
+                "Verificare Fișier",
+                "Încarcă un fișier suspect pentru analiză automată.",
+                Icons.Filled.InsertDriveFile,
+                onOpenFileVerify
+            ),
+            Tile(
+                "Verificare Screenshot (AI)",
+                "Încarcă o captură (email/site/mesaj) și obține evaluare de phishing.",
+                Icons.Filled.Image,
+                onOpenScreenshotVerify
+            ),
+            Tile(
+                "Alerte Cyber",
+                "Alerte din surse oficiale (cyberevent.gov.md, stisc.gov.md).",
+                Icons.Filled.RssFeed,
+                onOpenAlerts
+            ),
+            Tile(
+                "Raportare incident",
+                "Trimite rapid un raport cu date esențiale & atașamente.",
+                Icons.Filled.Report,
+                onOpenReport
+            ),
+            Tile(
+                "QR Scan",
+                "Scanează coduri QR; linkul este verificat automat.",
+                Icons.Filled.QrCodeScanner,
+                onOpenQr
+            ),
+            Tile(
+                "Învățare",
+                "Micro-învățare + test cu punctaj & feedback.",
+                Icons.Filled.School,
+                onOpenLearn
+            )
         )
-    )
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        val tileBounds = remember { mutableStateMapOf<Int, Rect>() }
+    // track tile bounds (for transparent “hole”)
+    val tileBounds = remember { mutableStateMapOf<Int, Rect>() }
 
+    Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             contentPadding = PaddingValues(16.dp),
@@ -96,44 +121,43 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            itemsIndexed(tiles) { index, tile ->
+            itemsIndexed(
+                items = tiles,
+                key = { index, _ -> index }
+            ) { index, tile ->
                 val isHighlighted = index == tutorialStep
                 TileCard(
+                    index = index,
                     tile = tile,
                     isHighlighted = isHighlighted,
+                    onBounds = { rect -> tileBounds[index] = rect },
                     modifier = if (isHighlighted) {
                         Modifier
-                            .offset(y = (-6).dp) // move upwards
-                            .zIndex(1f) // bring on top
-                    } else {
-                        Modifier
-                    }
+                            .offset(y = (-6).dp)    // small lift
+                            .zIndex(1f)
+                    } else Modifier
                 )
             }
-
-
         }
 
+        // spotlight overlay
         if (tutorialStep in tiles.indices) {
-            val rect = tileBounds[tutorialStep]
-            if (rect != null) {
+            val hole = tileBounds[tutorialStep]
+            if (hole != null) {
                 Canvas(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer(alpha = 0.99f) // required for BlendMode.Clear
+                        .zIndex(2f)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 ) {
-                    // dark overlay
-                    drawRect(Color.Black.copy(alpha = 0.6f))
-
-                    // clear highlight over the selected tile
+                    drawRect(Color.Black.copy(alpha = 0.60f))
                     drawRoundRect(
                         color = Color.Transparent,
-                        topLeft = Offset(rect.left, rect.top),
-                        size = Size(rect.width, rect.height), // <- properties, not functions
+                        topLeft = hole.topLeft,
+                        size = Size(hole.width, hole.height),
                         cornerRadius = CornerRadius(20f, 20f),
                         blendMode = BlendMode.Clear
                     )
-
                 }
             }
 
@@ -141,21 +165,23 @@ fun HomeScreen(
                 tile = tiles[tutorialStep],
                 step = tutorialStep,
                 totalSteps = tiles.size,
-                onNext = {
-                    if (tutorialStep < tiles.lastIndex) tutorialStep++ else tutorialStep = -1
-                },
+                onNext = { if (tutorialStep < tiles.lastIndex) tutorialStep++ else tutorialStep = -1 },
                 onPrev = { if (tutorialStep > 0) tutorialStep-- },
                 onCancel = { tutorialStep = -1 }
             )
         }
     }
-    }
+}
+
+/* ---------- card ---------- */
 
 @Composable
-fun TileCard(
+private fun TileCard(
+    index: Int,
     tile: Tile,
     modifier: Modifier = Modifier,
-    isHighlighted: Boolean = false
+    isHighlighted: Boolean = false,
+    onBounds: (Rect) -> Unit = {}
 ) {
     val shape = MaterialTheme.shapes.large
 
@@ -166,85 +192,91 @@ fun TileCard(
             .aspectRatio(1f)
             .clip(shape)
             .clickable(onClick = tile.onClick)
-            .then(
-                if (isHighlighted) Modifier.border(
-                    width = 3.dp,
-                    color = StrongGreen,
-                    shape = shape
-                ) else Modifier
-            )
+            .then(if (isHighlighted) Modifier.border(3.dp, StrongGreen, shape) else Modifier)
+            .onGloballyPositioned { coords ->
+                onBounds(coords.boundsInRoot())
+            }
     ) {
-        Column(
+        // center icon + text
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceVariant),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                tile.icon,
-                contentDescription = tile.title,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(tile.title, style = MaterialTheme.typography.labelLarge)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(12.dp)
+                    .fillMaxWidth()
+            ) {
+                Icon(
+                    tile.icon,
+                    contentDescription = tile.title,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp)
+                )
+                Text(
+                    text = tile.title,
+                    style = MaterialTheme.typography.labelMedium, // was labelLarge
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3, // was 2
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
 
-
+/* ---------- tutorial overlay ---------- */
 
 @Composable
-    fun TutorialOverlay(
-        tile: Tile,
-        step: Int,
-        totalSteps: Int = 6,
-        onNext: () -> Unit,
-        onPrev: () -> Unit,
-        onCancel: () -> Unit
+private fun TutorialOverlay(
+    tile: Tile,
+    step: Int,
+    totalSteps: Int,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(3f)
     ) {
-
-        Box(
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = Gray800,
+            tonalElevation = 8.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f)) // semi-transparent overlay
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = Gray800,
-                tonalElevation = 8.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp)
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                Text(tile.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(tile.description, style = MaterialTheme.typography.bodyLarge, color = Gray200)
+
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(tile.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                    Text(tile.description, style = MaterialTheme.typography.bodyLarge, color = Gray200)
-
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        TextButton(onClick = onCancel) { Text("Anulează", color = StrongRed) }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (step > 0) {
-                                OutlinedButton(onClick = onPrev) { Text("Înapoi", color = Gray200) }
-                            }
-                            Button(
-                                onClick = onNext,
-                                colors = ButtonDefaults.buttonColors(containerColor = StrongGreen)
-                            ) {
-                                Text(if (step == totalSteps - 1) "Finalizare" else "Următorul")
-                            }
+                    TextButton(onClick = onCancel) { Text("Anulează", color = StrongRed) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (step > 0) OutlinedButton(onClick = onPrev) { Text("Înapoi", color = Gray200) }
+                        Button(
+                            onClick = onNext,
+                            colors = ButtonDefaults.buttonColors(containerColor = StrongGreen)
+                        ) {
+                            Text(if (step == totalSteps - 1) "Finalizare" else "Următorul")
                         }
                     }
                 }
             }
         }
-
     }
+}

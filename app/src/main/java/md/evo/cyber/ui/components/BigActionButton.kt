@@ -26,7 +26,7 @@ fun BigActionButton(
         ) {
             Text(text, style = MaterialTheme.typography.titleMedium)
         }
-        if (loading) {
+        if (false) {
             CircularProgressIndicator(
                 modifier = Modifier
                     .size(34.dp)

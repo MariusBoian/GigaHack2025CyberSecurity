@@ -48,7 +48,7 @@ fun VerifyScreenshotScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AI Screenshot Check") },
+                title = { Text("Verificare screenshot cu AI") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
@@ -65,7 +65,7 @@ fun VerifyScreenshotScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Upload a screenshot of an email, website, message, or login page. The AI will assess phishing risk.",
+                "Incarca un screenshot cu imaginea la un text suspicios",
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -78,26 +78,26 @@ fun VerifyScreenshotScreen(
                 if (imageUri != null) {
                     Image(
                         painter = rememberAsyncImagePainter(model = imageUri),
-                        contentDescription = "Selected screenshot",
+                        contentDescription = "Screenshotul selectat",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Text("No image selected")
+                    Text("Nici o imagine selectata")
                 }
             }
 
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { picker.launch("image/*") }) {
-                    Text("Choose Screenshot")
+                    Text("Alege Screenshot")
                 }
                 Button(
                     enabled = imageUri != null && !isAnalyzing,
                     onClick = {
                         val key = BuildConfig.OPENAI_API_KEY
                         if (key.isBlank()) {
-                            error = "Missing OpenAI API key. Add OPENAI_API_KEY to local.properties."
+                            error = "Lipseste cheia API OpenAI"
                             return@Button
                         }
                         isAnalyzing = true
@@ -127,7 +127,7 @@ fun VerifyScreenshotScreen(
             result?.let { r -> ResultCard(r) }
 
             Text(
-                "Privacy note: images are sent to the AI provider for analysis. Avoid uploading personal data.",
+                "Avertisment: Acest instrument utilizeaza AI si poate sa nu fie intotdeauna precis. Nu trimiteti imagini cu date cu caracter personal. Nu lua decizii critice bazate exclusiv pe acest rezultat.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -151,10 +151,10 @@ private fun ResultCard(r: PhishingAssessment) {
                 label = {
                     Text(
                         when (r.verdict) {
-                            Verdict.SAFE -> "Safe"
-                            Verdict.SUSPICIOUS -> "Suspicious"
-                            Verdict.MALICIOUS -> "Malicious"
-                            Verdict.UNKNOWN -> "Unknown"
+                            Verdict.SAFE -> "Sigur"
+                            Verdict.SUSPICIOUS -> "Suspicios"
+                            Verdict.MALICIOUS -> "Malitios"
+                            Verdict.UNKNOWN -> "Necunoscut"
                         }
                     )
                 },
@@ -168,24 +168,24 @@ private fun ResultCard(r: PhishingAssessment) {
                 progress = (r.rating / 100f),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Rating: ${r.rating}/100")
+            Text("Scor: ${r.rating}/100")
 
             if (r.rationale.isNotBlank()) Text("Why: ${r.rationale}")
             if (r.indicators.isNotEmpty()) {
-                Text("Indicators:")
+                Text("Indicatori:")
                 r.indicators.forEach { Text("• $it") }
             }
             if (r.recommendedActions.isNotEmpty()) {
-                Text("Recommended actions:")
+                Text("Actiuni Recomandate:")
                 r.recommendedActions.forEach { Text("• $it") }
             }
 
 
             when (r.verdict) {
                 Verdict.MALICIOUS ->
-                    Text("Do not interact. Close it and report.", color = androidx.compose.ui.graphics.Color(0xFFE74C3C))
+                    Text("Nu interactionati, inchideti si raportati.", color = androidx.compose.ui.graphics.Color(0xFFE74C3C))
                 Verdict.SUSPICIOUS ->
-                    Text("Be cautious. Verify sender/domain before acting.", color = androidx.compose.ui.graphics.Color(0xFFF39C12))
+                    Text("Aveti grija, mai verificati cu alte surse pentru a fi siguri.", color = androidx.compose.ui.graphics.Color(0xFFF39C12))
                 else -> {}
             }
         }
@@ -193,4 +193,4 @@ private fun ResultCard(r: PhishingAssessment) {
 }
 
 private fun readBytes(ctx: Context, uri: Uri): ByteArray =
-    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Unable to read selected image")
+    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Nu sa putut citi imaginea incarcata")

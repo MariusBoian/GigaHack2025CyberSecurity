@@ -34,15 +34,30 @@ data class ScanBundle(
     val results: List<SourceResult>
 ) {
     val overall: Verdict
-        get() = results.fold(Verdict.SAFE) { acc, r ->
-            when {
-                r.verdict == Verdict.MALICIOUS -> Verdict.MALICIOUS
-                r.verdict == Verdict.SUSPICIOUS && acc != Verdict.MALICIOUS -> Verdict.SUSPICIOUS
-                r.verdict == Verdict.UNKNOWN && acc == Verdict.SAFE -> Verdict.UNKNOWN
-                else -> acc
+        get() {
+            var hasSafe = false
+            var hasSuspicious = false
+            var hasMalicious = false
+            var sawAny = false
+            for (r in results) {
+                sawAny = true
+                when (r.verdict) {
+                    Verdict.MALICIOUS  -> hasMalicious = true
+                    Verdict.SUSPICIOUS -> hasSuspicious = true
+                    Verdict.SAFE       -> hasSafe = true
+                    Verdict.UNKNOWN    -> {} // neutral
+                }
+            }
+            return when {
+                hasMalicious   -> Verdict.MALICIOUS
+                hasSuspicious  -> Verdict.SUSPICIOUS
+                hasSafe        -> Verdict.SAFE
+                sawAny         -> Verdict.UNKNOWN
+                else           -> Verdict.UNKNOWN
             }
         }
 }
+
 
 object MultiSourceScanner {
 
@@ -175,7 +190,20 @@ object MultiSourceScanner {
         catch (e: Exception) { SourceResult(SourceKind.UrlScan, Verdict.UNKNOWN, summary = "urlscan.io a eșuat.", error = e.message ?: "Eroare") }
 
         results += try { vtUrl(u, wantDetails) }
-        catch (e: Exception) { SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN, summary = "VirusTotal a eșuat.", error = e.message ?: "Eroare") }
+        catch (e: Exception) {
+            val msg = e.message.orEmpty()
+            val sum = when {
+                msg.contains("401") || msg.contains("403") ->
+                    "Cheie API VirusTotal lipsă sau invalidă."
+                msg.contains("429") ->
+                    "Limită de rată VirusTotal depășită."
+                msg.contains("404") ->
+                    "Nu există raport VirusTotal pentru acest URL."
+                else ->
+                    "VirusTotal a eșuat."
+            }
+            SourceResult(SourceKind.VirusTotal, Verdict.UNKNOWN, summary = sum, error = msg)
+        }
 
         results += anyrunStub(u)
         return ScanBundle(inputLabel = u, results = results)
