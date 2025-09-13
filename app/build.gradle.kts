@@ -38,6 +38,7 @@ android {
         buildConfigField("String", "ANYRUN_API_KEY", "\"${cfg("ANYRUN_API_KEY")}\"")
         buildConfigField("String", "GSB_API_KEY", "\"${cfg("GSB_API_KEY")}\"")
         buildConfigField("String", "URLSCAN_API_KEY", "\"${cfg("URLSCAN_API_KEY")}\"")
+        buildConfigField("String", "OPENAI_API_KEY", "\"${cfg("OPENAI_API_KEY")}\"")
     }
 
     buildFeatures {
@@ -69,6 +70,13 @@ android {
 
     kotlinOptions {
         jvmTarget = "11"
+    }
+
+    packaging {
+        resources.excludes += setOf(
+            "META-INF/AL2.0",
+            "META-INF/LGPL2.1"
+        )
     }
 }
 
@@ -129,4 +137,21 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.2")
+
+    // --- Networking ---
+    implementation(platform("com.squareup.okhttp3:okhttp-bom:4.12.0"))
+    implementation("com.squareup.okhttp3:okhttp")
+    implementation("com.squareup.okhttp3:logging-interceptor")
+
+    // --- JSON ---
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+    // --- Images for previewing the picked screenshot ---
+    implementation("io.coil-kt:coil-compose:2.7.0")
 }

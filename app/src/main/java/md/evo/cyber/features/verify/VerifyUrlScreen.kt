@@ -11,7 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import md.evo.cyber.core.reputation.MultiSourceScanner
 import md.evo.cyber.core.reputation.ScanBundle
 import md.evo.cyber.core.reputation.SourceResult
@@ -22,9 +24,7 @@ import md.evo.cyber.ui.theme.EvoPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VerifyUrlScreen(
-    onHome: () -> Unit = {}
-) {
+fun VerifyUrlScreen(onHome: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
 
     var url by remember { mutableStateOf("") }
@@ -38,17 +38,12 @@ fun VerifyUrlScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Verificare link") },
-                navigationIcon = {
-                    IconButton(onClick = onHome) { Icon(Icons.Filled.Home, contentDescription = "Acasă") }
-                }
+                navigationIcon = { IconButton(onClick = onHome) { Icon(Icons.Filled.Home, null) } }
             )
         }
     ) { pad ->
         LazyColumn(
-            modifier = Modifier
-                .padding(pad)
-                .padding(16.dp)
-                .fillMaxSize(),
+            modifier = Modifier.padding(pad).padding(16.dp).fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -78,10 +73,13 @@ fun VerifyUrlScreen(
                     step = "Trimitere către servicii…"
                     scope.launch {
                         try {
-                            bundle = MultiSourceScanner.scanUrlAll(url.trim(), includeDetails)
+                            val b = withContext(Dispatchers.IO) {   // ✅ run on IO
+                                MultiSourceScanner.scanUrlAll(url.trim(), includeDetails)
+                            }
+                            bundle = b
                             step = "Gata."
                         } catch (t: Throwable) {
-                            error = t.message ?: "Eroare necunoscută"
+                            error = t.message?.ifBlank { t.javaClass.simpleName } ?: t.javaClass.simpleName
                         } finally {
                             busy = false
                         }
@@ -99,9 +97,7 @@ fun VerifyUrlScreen(
                 }
             }
 
-            error?.let { msg ->
-                item { Text(msg, color = MaterialTheme.colorScheme.error) }
-            }
+            error?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
 
             bundle?.let { b ->
                 item { OverallCardUrl(b.overall) }
