@@ -113,9 +113,9 @@ fun VerifyUrlScreen(onHome: () -> Unit = {}) {
 @Composable
 private fun OverallCardUrl(verdict: Verdict) {
     val (bg, fg, label) = when (verdict) {
-        Verdict.MALICIOUS  -> Triple(EvoPalette.StrongRed.copy(alpha = 0.18f),  EvoPalette.StrongRed,  "PERICULOS")
+        Verdict.MALICIOUS  -> Triple(EvoPalette.StrongRed.copy(alpha = 0.18f),  EvoPalette.StrongRed,  "PERICULOS, NU DESCHIDE!!!")
         Verdict.SUSPICIOUS -> Triple(EvoPalette.WarnYellow.copy(alpha = 0.18f), EvoPalette.WarnYellow,"SUSPICIOS")
-        Verdict.SAFE       -> Triple(EvoPalette.StrongGreen.copy(alpha = 0.18f),EvoPalette.StrongGreen,"SIGUR")
+        Verdict.SAFE       -> Triple(EvoPalette.StrongGreen.copy(alpha = 0.18f),EvoPalette.StrongGreen,"SIGUR, POTI DESCHIDE IN SIGURANTA")
         Verdict.UNKNOWN    -> Triple(MaterialTheme.colorScheme.surfaceVariant,   MaterialTheme.colorScheme.onSurfaceVariant,"NECUNOSCUT")
     }
     ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = bg)) {

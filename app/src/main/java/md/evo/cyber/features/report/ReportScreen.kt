@@ -15,6 +15,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,15 +37,25 @@ fun ReportScreen() {
     var busy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    // file attachment state
+    var fileUri by remember { mutableStateOf<Uri?>(null) }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        fileUri = uri
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = { TopAppBar(title = { Text("Raportare incident") }) }
     ) { pad ->
+        val scrollState = rememberScrollState()
         Column(
             Modifier
                 .padding(pad)
                 .padding(16.dp)
-                .fillMaxSize(),
+                .verticalScroll(scrollState),   // 👈 makes whole form scrollable
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Anonim
@@ -47,7 +65,7 @@ fun ReportScreen() {
                 Text("Trimite anonim")
             }
 
-            // Identitate (opțională)
+            // Identitate
             if (!anonymous) {
                 OutlinedTextField(
                     value = name,
@@ -59,8 +77,7 @@ fun ReportScreen() {
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -74,7 +91,35 @@ fun ReportScreen() {
                     .height(140.dp)
             )
 
-            // Eroare (dacă e)
+            // File attach
+            OutlinedButton(
+                onClick = { filePickerLauncher.launch("image/*") }, // only images
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Atașează imagine")
+            }
+
+            // Preview if selected
+            fileUri?.let { uri ->
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                //    Text("Previzualizare imagine:", style = MaterialTheme.typography.bodyMedium)
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(uri)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = "Preview imagine atașată",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                    )
+                }
+            }
+
+            // Eroare
             errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             // Trimitere
@@ -90,15 +135,15 @@ fun ReportScreen() {
                         email = email.trim(),
                         description = description.trim()
                     )
+                    // fileUri will be uploaded separately
 
                     busy = true
                     scope.launch {
                         val ok = sendReport(payload)
                         busy = false
                         if (ok) {
-                            // feedback + reset
                             snackbar.show("Raportul a fost trimis.")
-                            name = ""; email = ""; description = ""; anonymous = false
+                            name = ""; email = ""; description = ""; anonymous = false; fileUri = null
                         } else {
                             errorMsg = "Trimiterea a eșuat."
                         }
@@ -110,21 +155,6 @@ fun ReportScreen() {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp))
                 else Text("Trimite raport")
             }
-
-            // (Opțional) Arată JSON-ul ce s-ar trimite – util la testare / demo
-//            val preview = JsonUtils.prettyJson(
-//                buildPayload(anonymous, name.trim(), email.trim(), description.trim())
-//            )
-//            if (preview != null) {
-//                Text("Previzualizare JSON:")
-//                Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-//                    Text(
-//                        preview,
-//                        modifier = Modifier.padding(12.dp),
-//                        style = MaterialTheme.typography.bodySmall
-//                    )
-//                }
-//            }
         }
     }
 }
